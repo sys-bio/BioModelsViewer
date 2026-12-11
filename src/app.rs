@@ -662,6 +662,13 @@ fn ModelDetail(
         }
     };
 
+    // Rewriting a large model takes a moment: done once per model and
+    // choice of options, not on every tab switch.
+    let rewritten = Memo::new(move |_| match model.get() {
+        Status::Ready(m) => m.rewritten(rewrite.get()).map(Arc::new),
+        _ => None,
+    });
+
     let body = move || match model.get() {
         Status::Loading => view! { <p class="note">"Downloading the SBML file..."</p> }.into_any(),
         Status::Failed(e) => view! { <p class="error">{e}</p> }.into_any(),
@@ -671,18 +678,18 @@ fn ModelDetail(
                 Err(e) => view! { <p class="error">"No Antimony: " {e.clone()}</p> }.into_any(),
                 Ok(original) => view! {
                     <RewriteBar rewrite=rewrite />
-                    {code_view(match m.rewritten(rewrite.get()) {
-                        Some((_, text)) => text,
+                    {code_view(match rewritten.get() {
+                        Some(r) => r.1.clone(),
                         None => original.clone(),
                     })}
                 }
                 .into_any(),
             },
-            Tab::Sbml => match m.rewritten(rewrite.get()) {
-                Some((xml, _)) => view! {
+            Tab::Sbml => match rewritten.get() {
+                Some(r) => view! {
                     <RewriteBar rewrite=rewrite />
                     <p class="note">"Rewritten by this page; the SBML file link above is the original."</p>
-                    {code_view(xml)}
+                    {code_view(r.0.clone())}
                 }
                 .into_any(),
                 None => view! {
@@ -829,10 +836,26 @@ fn statistics_view(m: &LoadedModel) -> impl IntoView + use<> {
     .into_any()
 }
 
-/// A block of text with a button that copies it.
+/// Lines in each piece of a code view.
+const CHUNK_LINES: usize = 500;
+
+/// The text in pieces of [`CHUNK_LINES`] lines, each without its last line
+/// break (the break between pieces gives it), and each piece's line count.
+fn chunks(text: &str) -> Vec<(String, usize)> {
+    let lines: Vec<&str> = text.lines().collect();
+    lines
+        .chunks(CHUNK_LINES)
+        .map(|c| (c.join("\n"), c.len()))
+        .collect()
+}
+
+/// A block of text with a button that copies it. The text is shown in
+/// pieces the browser can skip while they are off screen: a model's SBML can
+/// run to hundreds of thousands of lines, which as one block stalls scrolling.
 fn code_view(text: String) -> impl IntoView {
     let copied = RwSignal::new(false);
-    let to_copy = text.clone();
+    let pieces = chunks(&text);
+    let to_copy = text;
     view! {
         <div class="code-block">
             <button class="copy" on:click=move |_| {
@@ -843,7 +866,19 @@ fn code_view(text: String) -> impl IntoView {
             }>
                 {move || if copied.get() { "Copied" } else { "Copy" }}
             </button>
-            <pre class="code">{text}</pre>
+            <div class="code">
+                {pieces
+                    .into_iter()
+                    .map(|(piece, lines)| view! {
+                        <pre
+                            class="chunk"
+                            style=format!("contain-intrinsic-block-size: auto {}em", lines as f32 * 1.4)
+                        >
+                            {piece}
+                        </pre>
+                    })
+                    .collect_view()}
+            </div>
         </div>
     }
 }
@@ -871,7 +906,16 @@ fn set_hash(id: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::LoadedModel;
+    use super::{LoadedModel, chunks};
+
+    #[test]
+    fn chunks_keep_every_line() {
+        let text: String = (0..1201).map(|i| format!("line {i}\n")).collect();
+        let pieces = chunks(&text);
+        assert_eq!(pieces.iter().map(|p| p.1).collect::<Vec<_>>(), [500, 500, 201]);
+        let joined: Vec<&str> = pieces.iter().map(|p| p.0.as_str()).collect();
+        assert_eq!(joined.join("\n") + "\n", text);
+    }
 
     /// Reads every `.xml` file in the folder named by `BIOMODELS_DIR` the way
     /// the page does (read, statistics, Antimony, both rewrites), so a panic, which would
@@ -916,3 +960,5 @@ mod tests {
         assert!(panics.is_empty(), "panicked on: {panics:#?}");
     }
 }
+
+

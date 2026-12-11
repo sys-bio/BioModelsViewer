@@ -230,3 +230,11 @@ code { font-family: ui-monospace, Consolas, "Cascadia Mono", monospace; font-siz
 .filters .range.disabled { color: var(--muted); }
 .filters input.bound { width: 64px; font: inherit; padding: 1px 4px; }
 .filters.rewrite { padding: 0 0 8px; }
+/* A piece of a long code view: off screen, the browser skips laying it out. */
+.code .chunk {
+  margin: 0;
+  font: inherit;
+  width: max-content;
+  min-width: 100%;
+  content-visibility: auto;
+}
