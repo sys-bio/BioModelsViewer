@@ -96,9 +96,10 @@ impl LoadedModel {
         }
     }
 
-    /// The SBML and Antimony with the chosen rewrites applied, or `None` when
-    /// none is chosen or the file has no model: then the originals are shown.
-    fn rewritten(&self, options: transform::Options) -> Option<(String, String)> {
+    /// The SBML, Antimony and statistics with the chosen rewrites applied, or
+    /// `None` when none is chosen or the file has no model: then the
+    /// originals are shown.
+    fn rewritten(&self, options: transform::Options) -> Option<Rewritten> {
         let doc = self.document.as_ref()?;
         let model = doc.model.as_ref()?;
         if !options.any() {
@@ -108,8 +109,18 @@ impl LoadedModel {
         let model = transform::apply(model, options);
         let antimony = crate::antimony::to_antimony(&model, &doc.namespaces);
         doc.model = Some(model);
-        Some((sbml_io::write(&doc), antimony))
+        let xml = sbml_io::write(&doc);
+        let stats = stats::analyze(&doc, &xml);
+        Some(Rewritten { xml, antimony, stats })
     }
+}
+
+/// A model as the rewrite options ([`transform`]) leave it.
+#[derive(PartialEq)]
+struct Rewritten {
+    xml: String,
+    antimony: String,
+    stats: ModelStats,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -673,13 +684,23 @@ fn ModelDetail(
         Status::Loading => view! { <p class="note">"Downloading the SBML file..."</p> }.into_any(),
         Status::Failed(e) => view! { <p class="error">{e}</p> }.into_any(),
         Status::Ready(m) => match tab.get() {
-            Tab::Statistics => statistics_view(&m).into_any(),
+            Tab::Statistics => {
+                let rewritten = rewritten.get();
+                view! {
+                    {m.document.is_some().then(|| view! { <RewriteBar rewrite=rewrite /> })}
+                    {rewritten.is_some().then(|| view! {
+                        <p class="note">"Counted after the rewrites ticked above."</p>
+                    })}
+                    {statistics_view(&m, rewritten.map(|r| r.stats.clone()))}
+                }
+                .into_any()
+            }
             Tab::Antimony => match &m.antimony {
                 Err(e) => view! { <p class="error">"No Antimony: " {e.clone()}</p> }.into_any(),
                 Ok(original) => view! {
                     <RewriteBar rewrite=rewrite />
                     {code_view(match rewritten.get() {
-                        Some(r) => r.1.clone(),
+                        Some(r) => r.antimony.clone(),
                         None => original.clone(),
                     })}
                 }
@@ -689,7 +710,7 @@ fn ModelDetail(
                 Some(r) => view! {
                     <RewriteBar rewrite=rewrite />
                     <p class="note">"Rewritten by this page; the SBML file link above is the original."</p>
-                    {code_view(r.0.clone())}
+                    {code_view(r.xml.clone())}
                 }
                 .into_any(),
                 None => view! {
@@ -742,7 +763,7 @@ fn ModelDetail(
     }
 }
 
-/// Checkboxes above the Antimony and SBML that rewrite the model for
+/// Checkboxes above the statistics, Antimony and SBML that rewrite the model for
 /// reading. They stay set from one model to the next.
 #[component]
 fn RewriteBar(rewrite: RwSignal<transform::Options>) -> impl IntoView {
@@ -782,7 +803,8 @@ fn RewriteBar(rewrite: RwSignal<transform::Options>) -> impl IntoView {
     }
 }
 
-fn statistics_view(m: &LoadedModel) -> impl IntoView + use<> {
+/// The model's statistics: `rewritten`'s when the rewrite options are on.
+fn statistics_view(m: &LoadedModel, rewritten: Option<ModelStats>) -> impl IntoView + use<> {
     if let Some(error) = &m.read_error {
         return view! {
             <div>
@@ -792,7 +814,7 @@ fn statistics_view(m: &LoadedModel) -> impl IntoView + use<> {
         }
         .into_any();
     }
-    let Some(s) = m.stats.clone() else {
+    let Some(s) = rewritten.or_else(|| m.stats.clone()) else {
         return view! { <p class="note">"No statistics."</p> }.into_any();
     };
     let packages = if s.packages.is_empty() {
