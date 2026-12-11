@@ -9,6 +9,7 @@ use leptos::task::spawn_local;
 use crate::cache::{self, ModelEntry};
 use crate::search::SearchIndex;
 use crate::stats::{self, ModelStats};
+use crate::transform;
 
 /// At most this many results are listed; the count says how many matched.
 const RESULT_LIMIT: usize = 250;
@@ -35,6 +36,8 @@ struct LoadedModel {
     read_warnings: Vec<String>,
     stats: Option<ModelStats>,
     antimony: Result<String, String>,
+    /// The document as read, for rewriting ([`transform`]).
+    document: Option<sbml_io::Document>,
 }
 
 impl LoadedModel {
@@ -49,6 +52,7 @@ impl LoadedModel {
                 read_warnings: Vec::new(),
                 stats: None,
                 antimony: Err(message),
+                document: None,
                 url,
                 xml,
             };
@@ -68,6 +72,7 @@ impl LoadedModel {
                     read_warnings: read.warnings.iter().map(ToString::to_string).collect(),
                     stats: Some(stats),
                     antimony,
+                    document: Some(read.document),
                     url,
                     xml,
                 }
@@ -83,11 +88,27 @@ impl LoadedModel {
                     read_warnings: Vec::new(),
                     stats: None,
                     antimony: Err(message),
+                    document: None,
                     url,
                     xml,
                 }
             }
         }
+    }
+
+    /// The SBML and Antimony with the chosen rewrites applied, or `None` when
+    /// none is chosen or the file has no model: then the originals are shown.
+    fn rewritten(&self, options: transform::Options) -> Option<(String, String)> {
+        let doc = self.document.as_ref()?;
+        let model = doc.model.as_ref()?;
+        if !options.any() {
+            return None;
+        }
+        let mut doc = doc.clone();
+        let model = transform::apply(model, options);
+        let antimony = crate::antimony::to_antimony(&model, &doc.namespaces);
+        doc.model = Some(model);
+        Some((sbml_io::write(&doc), antimony))
     }
 }
 
@@ -135,6 +156,7 @@ pub fn App() -> impl IntoView {
     let selected = RwSignal::new(None::<usize>);
     let model = RwSignal::new(Status::<Arc<LoadedModel>>::Loading);
     let tab = RwSignal::new(Tab::Statistics);
+    let rewrite = RwSignal::new(transform::Options::default());
     let show_help = RwSignal::new(false);
     let show_about = RwSignal::new(false);
     let visits = RwSignal::new(None::<String>);
@@ -325,7 +347,7 @@ pub fn App() -> impl IntoView {
                 </div>
             }
             .into_any(),
-            Some(entry) => view! { <ModelDetail entry=entry model=model tab=tab /> }.into_any(),
+            Some(entry) => view! { <ModelDetail entry=entry model=model tab=tab rewrite=rewrite /> }.into_any(),
         }
     };
 
@@ -625,6 +647,7 @@ fn ModelDetail(
     entry: ModelEntry,
     model: RwSignal<Status<Arc<LoadedModel>>>,
     tab: RwSignal<Tab>,
+    rewrite: RwSignal<transform::Options>,
 ) -> impl IntoView {
     let id = entry.id.clone();
     let tab_button = move |which: Tab, label: &'static str| {
@@ -645,10 +668,29 @@ fn ModelDetail(
         Status::Ready(m) => match tab.get() {
             Tab::Statistics => statistics_view(&m).into_any(),
             Tab::Antimony => match &m.antimony {
-                Ok(text) => code_view(text.clone()).into_any(),
                 Err(e) => view! { <p class="error">"No Antimony: " {e.clone()}</p> }.into_any(),
+                Ok(original) => view! {
+                    <RewriteBar rewrite=rewrite />
+                    {code_view(match m.rewritten(rewrite.get()) {
+                        Some((_, text)) => text,
+                        None => original.clone(),
+                    })}
+                }
+                .into_any(),
             },
-            Tab::Sbml => code_view(m.xml.clone()).into_any(),
+            Tab::Sbml => match m.rewritten(rewrite.get()) {
+                Some((xml, _)) => view! {
+                    <RewriteBar rewrite=rewrite />
+                    <p class="note">"Rewritten by this page; the SBML file link above is the original."</p>
+                    {code_view(xml)}
+                }
+                .into_any(),
+                None => view! {
+                    <RewriteBar rewrite=rewrite />
+                    {code_view(m.xml.clone())}
+                }
+                .into_any(),
+            },
         },
     };
 
@@ -690,6 +732,46 @@ fn ModelDetail(
             </nav>
             <div class="tab-body">{body}</div>
         </article>
+    }
+}
+
+/// Checkboxes above the Antimony and SBML that rewrite the model for
+/// reading. They stay set from one model to the next.
+#[component]
+fn RewriteBar(rewrite: RwSignal<transform::Options>) -> impl IntoView {
+    let check = move |label: &'static str,
+                      help: &'static str,
+                      get: fn(&transform::Options) -> bool,
+                      set: fn(&mut transform::Options, bool)| {
+        view! {
+            <label title=help>
+                <input
+                    type="checkbox"
+                    prop:checked=move || rewrite.with(get)
+                    on:change=move |ev| {
+                        let on = event_target_checked(&ev);
+                        rewrite.update(|o| set(o, on));
+                    }
+                />
+                {label}
+            </label>
+        }
+    };
+    view! {
+        <div class="filters rewrite">
+            {check(
+                "Local parameters made global",
+                "Each reaction's local parameter k1 becomes a global parameter J1_k1",
+                |o| o.globalize_locals,
+                |o, on| o.globalize_locals = on,
+            )}
+            {check(
+                "Function definitions written into the rate laws",
+                "Each call to a function definition is replaced by the function's body",
+                |o| o.inline_functions,
+                |o, on| o.inline_functions = on,
+            )}
+        </div>
     }
 }
 
@@ -792,7 +874,7 @@ mod tests {
     use super::LoadedModel;
 
     /// Reads every `.xml` file in the folder named by `BIOMODELS_DIR` the way
-    /// the page does (read, statistics, Antimony), so a panic, which would
+    /// the page does (read, statistics, Antimony, both rewrites), so a panic, which would
     /// stop the page, shows up here first. Run with
     /// `BIOMODELS_DIR=... cargo test corpus -- --ignored --nocapture`.
     #[test]
@@ -808,7 +890,12 @@ mod tests {
         let (mut ok, mut unreadable, mut no_antimony, mut panics) = (0, 0, 0, Vec::new());
         for path in &paths {
             let xml = std::fs::read_to_string(path).unwrap();
-            match std::panic::catch_unwind(|| LoadedModel::from_xml(String::new(), xml)) {
+            let both = crate::transform::Options { globalize_locals: true, inline_functions: true };
+            match std::panic::catch_unwind(|| {
+                let m = LoadedModel::from_xml(String::new(), xml);
+                let _ = m.rewritten(both);
+                m
+            }) {
                 Ok(m) if m.read_error.is_some() => unreadable += 1,
                 Ok(m) if m.antimony.is_err() => no_antimony += 1,
                 Ok(m) if m.antimony.as_ref().is_ok_and(|a| {
