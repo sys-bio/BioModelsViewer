@@ -226,3 +226,6 @@ code { font-family: ui-monospace, Consolas, "Cascadia Mono", monospace; font-siz
 .filters label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .filters label.disabled { color: var(--muted); cursor: default; }
 .filter-note { color: var(--muted); font-size: 12px; }
+.filters .range { display: inline-flex; align-items: center; gap: 4px; }
+.filters .range.disabled { color: var(--muted); }
+.filters input.bound { width: 64px; font: inherit; padding: 1px 4px; }

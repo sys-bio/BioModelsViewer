@@ -152,6 +152,7 @@ pub fn App() -> impl IntoView {
     let manifest = RwSignal::new(None::<Arc<cache::Manifest>>);
     let model_stats = RwSignal::new(Status::<Arc<cache::StatsTable>>::Loading);
     let filter_on: [RwSignal<bool>; FILTERS.len()] = std::array::from_fn(|_| RwSignal::new(false));
+    let range_on: [Bounds; RANGES.len()] = std::array::from_fn(|_| Bounds::default());
 
     spawn_local(async move {
         model_stats.set(match cache::fetch_model_stats().await {
@@ -194,13 +195,24 @@ pub fn App() -> impl IntoView {
                 .filter(|(_, on)| on.get())
                 .map(|(f, _)| f)
                 .collect();
-            if !active.is_empty()
+            let bounded: Vec<(&Range, Option<usize>, Option<usize>)> = RANGES
+                .iter()
+                .zip(range_on)
+                .map(|(r, b)| (r, b.min.get(), b.max.get()))
+                .filter(|(_, lo, hi)| lo.is_some() || hi.is_some())
+                .collect();
+            if (!active.is_empty() || !bounded.is_empty())
                 && let Status::Ready(table) = model_stats.get()
             {
                 // A model without statistics (its file is unreadable) is left out.
                 found.retain(|&i| {
                     table.get(&cat.entries[i].id).is_some_and(|s| {
-                        !s.unreadable && active.iter().all(|f| (f.keep)(&s.counts))
+                        !s.unreadable
+                            && active.iter().all(|f| (f.keep)(&s.counts))
+                            && bounded.iter().all(|(r, lo, hi)| {
+                                let n = (r.count)(&s.counts);
+                                lo.is_none_or(|lo| n >= lo) && hi.is_none_or(|hi| n <= hi)
+                            })
                     })
                 });
             }
@@ -358,7 +370,7 @@ pub fn App() -> impl IntoView {
         </Show>
         <main class="layout">
             <section class="results">
-                <FilterBar filter_on=filter_on model_stats=model_stats />
+                <FilterBar filter_on=filter_on range_on=range_on model_stats=model_stats />
                 {result_list}
             </section>
             <section class="detail">{detail}</section>
@@ -397,18 +409,56 @@ const FILTERS: [Filter; 2] = [
     },
 ];
 
-/// The filter checkboxes above the results. They wait for the model
+/// A count that can be kept between a smallest and a largest value.
+struct Range {
+    label: &'static str,
+    /// Shown as the field's tooltip: what is counted.
+    help: &'static str,
+    count: fn(&crate::stats::Counts) -> usize,
+}
+
+/// The search's ranges; another range is one more entry here.
+const RANGES: [Range; 1] = [Range {
+    label: "Parameters",
+    help: "Global parameters plus parameters local to reactions",
+    count: |c| c.global_parameters + c.local_parameters,
+}];
+
+/// A range's bounds as typed; an empty field is no bound.
+#[derive(Clone, Copy)]
+struct Bounds {
+    min: RwSignal<Option<usize>>,
+    max: RwSignal<Option<usize>>,
+}
+
+impl Default for Bounds {
+    fn default() -> Self {
+        Bounds {
+            min: RwSignal::new(None),
+            max: RwSignal::new(None),
+        }
+    }
+}
+
+/// A whole number typed in a field, or no bound if the field is empty or
+/// holds something else.
+fn parse_bound(text: &str) -> Option<usize> {
+    text.trim().parse().ok()
+}
+
+/// The filter checkboxes and ranges above the results. They wait for the model
 /// statistics, and say so if those cannot be loaded.
 #[component]
 fn FilterBar(
     filter_on: [RwSignal<bool>; FILTERS.len()],
+    range_on: [Bounds; RANGES.len()],
     model_stats: RwSignal<Status<Arc<cache::StatsTable>>>,
 ) -> impl IntoView {
     let ready = move || matches!(model_stats.get(), Status::Ready(_));
     view! {
         <div
             class="filters"
-            title="Ticked filters all apply. Models whose SBML file cannot be read are left out."
+            title="Ticked filters and ranges all apply. Models whose SBML file cannot be read are left out."
         >
             {FILTERS
                 .iter()
@@ -423,6 +473,30 @@ fn FilterBar(
                         />
                         {filter.label}
                     </label>
+                })
+                .collect_view()}
+            {RANGES
+                .iter()
+                .zip(range_on)
+                .map(|(range, bounds)| {
+                    let field = move |bound: RwSignal<Option<usize>>, placeholder: &'static str| view! {
+                        <input
+                            type="number"
+                            min="0"
+                            class="bound"
+                            placeholder=placeholder
+                            prop:disabled=move || !ready()
+                            on:input=move |ev| bound.set(parse_bound(&event_target_value(&ev)))
+                        />
+                    };
+                    view! {
+                        <span class="range" class:disabled=move || !ready() title=range.help>
+                            {range.label}" "
+                            {field(bounds.min, "min")}
+                            " to "
+                            {field(bounds.max, "max")}
+                        </span>
+                    }
                 })
                 .collect_view()}
             {move || match model_stats.get() {
