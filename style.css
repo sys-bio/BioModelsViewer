@@ -132,6 +132,7 @@ code { font-family: ui-monospace, Consolas, "Cascadia Mono", monospace; font-siz
   position: absolute;
   top: 8px;
   right: 8px;
+  z-index: 1; /* above the code pieces, which content-visibility layers */
   padding: 4px 10px;
   font: inherit;
   font-size: 13px;
