@@ -128,6 +128,26 @@ impl Network {
             .collect()
     }
 
+    /// The nodes whose name, label or symbol contains `query`, ignoring case,
+    /// and ignoring punctuation and spaces when that finds more: `il6` finds
+    /// "IL-6". Nothing for an empty query.
+    pub fn find(&self, query: &str) -> Vec<usize> {
+        let lower = query.trim().to_lowercase();
+        let bare = |s: &str| -> String { s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase() };
+        let q = bare(&lower);
+        if lower.is_empty() {
+            return Vec::new();
+        }
+        (0..self.nodes.len())
+            .filter(|&i| {
+                let n = &self.nodes[i];
+                [self.label(i), n.name.clone(), n.symbol.clone(), n.id.clone()].iter().any(|text| {
+                    text.to_lowercase().contains(&lower) || (!q.is_empty() && bare(text).contains(&q))
+                })
+            })
+            .collect()
+    }
+
     /// The node's name, with its compartment when another node has the same
     /// name.
     pub fn label(&self, i: usize) -> String {
@@ -439,6 +459,19 @@ mod tests {
         assert!(paths[4].is_empty(), "an unknown node is not drawn");
         assert_eq!(n.edges[1].sign(), Sign::Down);
         assert_eq!(group("hormone"), group("mediator"));
+    }
+
+    #[test]
+    fn finds_species_by_name_or_symbol() {
+        let mut n = net();
+        n.nodes[0].name = "IL-6".into();
+        n.nodes[1].symbol = "TNF_a".into();
+        assert_eq!(n.find("il6"), vec![0]);
+        assert_eq!(n.find("IL-6"), vec![0]);
+        assert_eq!(n.find("tnf"), vec![1]);
+        assert_eq!(n.find("  "), Vec::<usize>::new());
+        assert_eq!(n.find("zzz"), Vec::<usize>::new());
+        assert_eq!(n.find("a").len(), 4, "every name has an a");
     }
 
     #[test]

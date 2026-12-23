@@ -268,6 +268,22 @@ details.inline { display: inline; }
 details.inline summary { display: inline; cursor: pointer; color: var(--accent); }
 details.inline[open] p { color: var(--text); }
 
+.net-find { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 4px; }
+.net-find input {
+  width: 260px;
+  max-width: 100%;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.net-find input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.net-find-count { color: var(--muted); font-size: 13px; }
+.net-node.found .ball { stroke: var(--text); stroke-width: 3; }
+.net-node.found .net-label { font-weight: 700; }
 .net-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; margin: 8px 0; }
 .net-legend .key { display: inline-flex; align-items: center; gap: 6px; }
 

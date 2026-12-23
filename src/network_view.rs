@@ -69,11 +69,23 @@ pub fn NetworkView(net: Arc<Network>) -> impl IntoView {
     let focus = move || hovered.get().or(picked.get());
     let toggle = move |p: Pick| picked.update(|c| *c = if *c == Some(p) { None } else { Some(p) });
 
+    // The species typed in the search box.
+    let query = RwSignal::new(String::new());
+    let found = {
+        let net = net.clone();
+        Memo::new(move |_| query.with(|q| net.find(q)))
+    };
+    let searching = move || query.with(|q| !q.trim().is_empty());
+
     // Whether a node or a connection is part of what is in focus; the rest
     // is faded.
     let node_lit = {
         let links = links.clone();
         move |i: usize| match focus() {
+            // While searching, the species found and their neighbours.
+            None if searching() => found.with(|f| {
+                f.contains(&i) || links.iter().any(|&(a, b)| (f.contains(&a) && b == i) || (f.contains(&b) && a == i))
+            }),
             None => true,
             Some(Pick::Node(n)) => n == i || links.iter().any(|&(a, b)| (a == n && b == i) || (b == n && a == i)),
             Some(Pick::Edge(e)) => links.get(e).is_some_and(|&(a, b)| a == i || b == i),
@@ -82,6 +94,7 @@ pub fn NetworkView(net: Arc<Network>) -> impl IntoView {
     let edge_lit = {
         let links = links.clone();
         move |j: usize| match focus() {
+            None if searching() => found.with(|f| links.get(j).is_some_and(|&(a, b)| f.contains(&a) || f.contains(&b))),
             None => true,
             Some(Pick::Node(n)) => links.get(j).is_some_and(|&(a, b)| a == n || b == n),
             Some(Pick::Edge(e)) => e == j,
@@ -158,6 +171,7 @@ pub fn NetworkView(net: Arc<Network>) -> impl IntoView {
                     class="net-node"
                     class:dim=move || !lit(i)
                     class:picked=move || picked.get() == Some(Pick::Node(i))
+                    class:found=move || found.with(|f| f.contains(&i))
                     tabindex="0"
                     transform=move || { let (x, y) = at(); format!("translate({x:.1} {y:.1})") }
                     on:pointerdown=move |ev: leptos::ev::PointerEvent| {
@@ -289,6 +303,44 @@ pub fn NetworkView(net: Arc<Network>) -> impl IntoView {
                 })}
             </p>
 
+            {drawn.then(|| view! {
+                <div class="net-find">
+                    <input
+                        type="search"
+                        placeholder="Find a species"
+                        aria-label="Find a species in the network"
+                        prop:value=move || query.get()
+                        on:input=move |ev| {
+                            query.set(event_target_value(&ev));
+                            picked.set(None);
+                        }
+                        on:keydown=move |ev: leptos::ev::KeyboardEvent| match ev.key().as_str() {
+                            "Enter" => {
+                                if let Some(first) = found.with(|f| f.first().copied()) {
+                                    picked.set(Some(Pick::Node(first)));
+                                }
+                            }
+                            "Escape" => {
+                                query.set(String::new());
+                                picked.set(None);
+                            }
+                            _ => {}
+                        }
+                    />
+                    <span class="net-find-count">
+                        {move || {
+                            if !searching() {
+                                return String::new();
+                            }
+                            match found.with(Vec::len) {
+                                0 => "No species matches.".to_string(),
+                                1 => "1 species: press Enter to show it.".to_string(),
+                                n => format!("{n} species: press Enter to show the first."),
+                            }
+                        }}
+                    </span>
+                </div>
+            })}
             <div class="net-legend">
                 {groups.into_iter().map(|g| view! {
                     <span class="key">

@@ -56,8 +56,11 @@ worked out by the page from the model's SBML. An arrow means the source
 increases the target, a bar that it decreases it, a dashed line that one
 becomes the other, and a line ending in a circle that it acts either way.
 Point at a species or a connection to see what it is and the formula behind
-it; click to keep it, and drag a species to move it. The same network is
-listed as tables below the picture. It is made in `src/derive.rs`, laid out
+it; click to keep it, and drag a species to move it. Type in **Find a
+species** to pick out the species whose name or symbol matches (case and
+punctuation are ignored, so `il6` finds IL-6), with their connections; Enter
+shows the first, Escape clears. The same network is listed as tables below
+the picture. It is made in `src/derive.rs`, laid out
 in `src/network.rs` and drawn in `src/network_view.rs`.
 
 - The balls are the model's species, and the variables its rate rules set.
