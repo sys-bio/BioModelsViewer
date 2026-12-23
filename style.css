@@ -128,11 +128,15 @@ code { font-family: ui-monospace, Consolas, "Cascadia Mono", monospace; font-siz
 .warnings { margin-top: 12px; }
 
 .code-block { position: relative; }
-.copy {
+.code-actions {
   position: absolute;
   top: 8px;
   right: 8px;
   z-index: 1; /* above the code pieces, which content-visibility layers */
+  display: flex;
+  gap: 6px;
+}
+.copy {
   padding: 4px 10px;
   font: inherit;
   font-size: 13px;

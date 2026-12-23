@@ -22,6 +22,10 @@ hosted on GitHub Pages: https://sys-bio.github.io/BioModelsViewer/
   [sys-bio/ModelChecker](https://github.com/sys-bio/ModelChecker), pinned to a
   commit in `Cargo.toml`.
 
+The **Antimony** and **SBML** tabs have **Save** and **Copy** buttons. **Save**
+downloads what is shown as `BIOMD....ant` or `BIOMD....xml`, or
+`BIOMD...-rewritten...` when rewrite options are ticked.
+
 A model can be linked directly: `https://sys-bio.github.io/BioModelsViewer/#BIOMD0000000052`.
 
 ## Search
