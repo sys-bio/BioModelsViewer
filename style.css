@@ -239,3 +239,115 @@ code { font-family: ui-monospace, Consolas, "Cascadia Mono", monospace; font-siz
   min-width: 100%;
   content-visibility: auto;
 }
+
+/* ---------------------------------------------------------- Network tab */
+/* Species groups, in the order of network::GROUPS. Every ball is labelled,
+   and the tables list the same, so colour never carries meaning alone. */
+:root {
+  --g0: #257de0; --g1: #f47230; --g2: #00b894; --g3: #f2a600;
+  --g4: #ee7fac; --g5: #6a4ce2; --g6: #9aa3b2;
+  --e-up: #008a17; --e-down: #d92d2e; --e-flow: #6b7280;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --g0: #338ced; --g1: #e76624; --g2: #00a888; --g3: #d28e05;
+    --g4: #e24d8b; --g5: #9887ef; --g6: #6b7280;
+    --e-up: #0aac23; --e-down: #eb6263; --e-flow: #9aa3b2;
+  }
+}
+.network { max-width: 1400px; }
+.network > .note { padding: 0 0 8px; margin: 0; max-width: 90ch; }
+.network h3 { margin: 8px 0 4px; font-size: 16px; }
+.network > p { margin: 4px 0 8px; max-width: 90ch; }
+.net-counts { color: var(--muted); }
+details.inline { display: inline; }
+details.inline summary { display: inline; cursor: pointer; color: var(--accent); }
+details.inline[open] p { color: var(--text); }
+
+.net-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; margin: 8px 0; }
+.net-legend .key { display: inline-flex; align-items: center; gap: 6px; }
+
+.net-main { display: flex; gap: 16px; align-items: flex-start; }
+.net-figure {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.net-svg { display: block; width: 100%; height: auto; margin: 0 auto; touch-action: none; user-select: none; }
+.net-bg { fill: transparent; }
+
+.ball { stroke: var(--bg); stroke-width: 2; }
+.ball.g0 { fill: var(--g0); } .ball.g1 { fill: var(--g1); } .ball.g2 { fill: var(--g2); }
+.ball.g3 { fill: var(--g3); } .ball.g4 { fill: var(--g4); } .ball.g5 { fill: var(--g5); }
+.ball.g6 { fill: var(--g6); }
+.net-node { cursor: grab; outline: none; transition: opacity 0.12s; }
+.net-node:active { cursor: grabbing; }
+.net-node:focus-visible .ball, .net-node.picked .ball { stroke: var(--text); stroke-width: 2.5; }
+.net-label {
+  font-size: 12px;
+  text-anchor: middle;
+  fill: var(--text);
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.net-node.dim, .net-edge.dim { opacity: 0.15; }
+
+.net-edge { transition: opacity 0.12s; }
+.net-edge path { fill: none; stroke-width: 1.6; }
+.net-edge.strong path:not(.hit) { stroke-width: 2.4; }
+.net-edge .e-up { stroke: var(--e-up); }
+.net-edge .e-down { stroke: var(--e-down); }
+.net-edge .e-flow { stroke: var(--e-flow); stroke-dasharray: 5 3; }
+.net-edge .hit { stroke: transparent; stroke-width: 12; cursor: pointer; }
+.m-up { fill: var(--e-up); }
+.m-down { fill: var(--e-down); }
+.m-flow { fill: none; stroke: var(--e-flow); stroke-width: 1.8; }
+
+.net-info {
+  width: 320px;
+  flex-shrink: 0;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 14px;
+  position: sticky;
+  top: 0;
+}
+.net-info h4 { margin: 0 0 6px; font-size: 15px; }
+.net-info p { margin: 4px 0 8px; }
+.net-info ul { margin: 0 0 8px; padding-left: 18px; }
+.net-info .meta { margin-bottom: 8px; }
+.net-hint { color: var(--muted); }
+.net-sub { color: var(--muted); font-size: 13px; margin-bottom: 2px !important; }
+.sign { font-weight: 600; }
+.sign.e-up { color: var(--e-up); }
+.sign.e-down { color: var(--e-down); }
+.sign.e-flow { color: var(--muted); }
+
+.net-main.hidden { display: none; }
+.ball.g7 { fill: var(--g0); }
+.net-edge .e-mixed { stroke: var(--e-flow); }
+.m-mixed { fill: var(--bg); stroke: var(--e-flow); stroke-width: 1.8; }
+.sign.e-mixed { color: var(--muted); }
+.net-table { margin-top: 12px; }
+.net-table summary { cursor: pointer; color: var(--muted); }
+.net-table table { margin-top: 6px; font-size: 13px; }
+.net-table th { text-align: left; font-weight: 600; padding: 3px 12px 3px 0; border-bottom: 1px solid var(--border); }
+.net-table td { vertical-align: top; }
+.net-table tr { cursor: pointer; }
+.net-table tr.picked td { background: var(--accent-soft); }
+.net-table ul { max-width: 90ch; }
+
+.net-svg { max-height: 80vh; }
+/* Side by side only when the picture keeps enough room; otherwise the box
+   goes above the picture, where it stays in view while pointing. */
+@media (max-width: 1500px) {
+  .net-main { flex-direction: column-reverse; align-items: stretch; }
+  .net-info { width: auto; align-self: stretch; height: 150px; overflow-y: auto; position: static; }
+}

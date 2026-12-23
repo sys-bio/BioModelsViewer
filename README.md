@@ -1,7 +1,7 @@
 # BioModels Viewer
 
 Search the curated [BioModels](https://www.ebi.ac.uk/biomodels/) and look at a
-model's metadata, statistics, Antimony and SBML. It runs entirely in the
+model's metadata, statistics, interaction network, Antimony and SBML. It runs entirely in the
 browser (Rust compiled to WebAssembly with [Leptos](https://leptos.dev)) and is
 hosted on GitHub Pages: https://sys-bio.github.io/BioModelsViewer/
 
@@ -45,6 +45,38 @@ filters on the statistics are one line each (`FILTERS` in `src/app.rs`).
 Case, accents, and commas or semicolons around words are ignored; words of
 five letters or more tolerate a typo.
 
+## Network
+
+The **Network** tab draws which species changes which, as balls and sticks,
+worked out by the page from the model's SBML. An arrow means the source
+increases the target, a bar that it decreases it, a dashed line that one
+becomes the other, and a line ending in a circle that it acts either way.
+Point at a species or a connection to see what it is and the formula behind
+it; click to keep it, and drag a species to move it. The same network is
+listed as tables below the picture. It is made in `src/derive.rs`, laid out
+in `src/network.rs` and drawn in `src/network_view.rs`.
+
+- The balls are the model's species, and the variables its rate rules set.
+  Constant parameters are not drawn; a parameter set by an assignment rule is
+  followed through to what its rule reads.
+- A reaction draws a "becomes" line from each species it uses up to each it
+  makes, and a line from every other species in its rate law to what it makes
+  (or, for a reaction that only removes, to what it removes).
+- A rate or assignment rule draws a line from each species in its formula to
+  the variable it sets.
+- The sign is found by evaluating the formula at a dozen sample points around
+  the model's starting values: "increases" or "decreases" when the formula
+  always moves the same way, "either way" when it changes direction, and
+  "affects" when no change is seen (for example, a term switched off by an
+  event).
+- A species' effect on itself, such as decay, is not drawn, and networks of
+  more than 150 species are listed but not drawn.
+
+The names are the model's own, and the network has not been checked against
+the paper, which the page says. The same code draws the networks of the
+[INFLECT Models Viewer](https://github.com/INFLECT-Praenora/inflect-models-viewer),
+which also shows networks written by hand from the papers.
+
 ## Building
 
 Needs Rust, the `wasm32-unknown-unknown` target and [Trunk](https://trunkrs.dev):
@@ -62,6 +94,13 @@ Run the page's model loading over a folder of SBML files, to catch a panic
 
 ```
 BIOMODELS_DIR=path/to/sbml cargo test corpus -- --ignored --nocapture
+```
+
+The same for the networks (it also reads subfolders, as in BiomodelsStore,
+and lists any model that takes over 100 ms):
+
+```
+BIOMODELS_DIR=path/to/sbml cargo test --release networks_corpus -- --ignored --nocapture
 ```
 
 ## Deployment

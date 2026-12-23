@@ -174,7 +174,7 @@ fn expand(
 }
 
 /// `math` with each identifier in `map` replaced by its expression.
-fn substitute(math: &Math, map: &HashMap<String, Math>) -> Math {
+pub(crate) fn substitute(math: &Math, map: &HashMap<String, Math>) -> Math {
     match math {
         Math::Ident(id) => map.get(id).cloned().unwrap_or_else(|| math.clone()),
         _ => map_children(math, &mut |child| substitute(child, map)),
@@ -182,7 +182,7 @@ fn substitute(math: &Math, map: &HashMap<String, Math>) -> Math {
 }
 
 /// `math` with `f` applied to each of its immediate subexpressions.
-fn map_children(math: &Math, f: &mut impl FnMut(&Math) -> Math) -> Math {
+pub(crate) fn map_children(math: &Math, f: &mut impl FnMut(&Math) -> Math) -> Math {
     let mut each = |v: &[Math]| v.iter().map(&mut *f).collect::<Vec<_>>();
     match math {
         Math::Number { .. }

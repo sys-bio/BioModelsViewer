@@ -7,6 +7,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::cache::{self, ModelEntry};
+use crate::network_view::NetworkView;
 use crate::search::SearchIndex;
 use crate::stats::{self, ModelStats};
 use crate::transform;
@@ -126,6 +127,7 @@ struct Rewritten {
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
     Statistics,
+    Network,
     Antimony,
     Sbml,
 }
@@ -680,6 +682,21 @@ fn ModelDetail(
         _ => None,
     });
 
+    // The network is worked out from the model only while its tab is open.
+    let network = Memo::new(move |_| {
+        if tab.get() != Tab::Network {
+            return None;
+        }
+        model.with(|m| match m {
+            Status::Ready(m) => m
+                .document
+                .as_ref()
+                .and_then(|d| d.model.as_ref())
+                .map(|model| Arc::new(crate::derive::derive(model))),
+            _ => None,
+        })
+    });
+
     let body = move || match model.get() {
         Status::Loading => view! { <p class="note">"Downloading the SBML file..."</p> }.into_any(),
         Status::Failed(e) => view! { <p class="error">{e}</p> }.into_any(),
@@ -695,6 +712,14 @@ fn ModelDetail(
                 }
                 .into_any()
             }
+            Tab::Network => match network.get() {
+                Some(net) if net.edges.is_empty() => view! {
+                    <p class="note">"No connections found: no reaction or rule of this model links one species to another."</p>
+                }
+                .into_any(),
+                Some(net) => view! { <NetworkView net=net /> }.into_any(),
+                None => view! { <p class="note">"The model could not be read, so it has no network."</p> }.into_any(),
+            },
             Tab::Antimony => match &m.antimony {
                 Err(e) => view! { <p class="error">"No Antimony: " {e.clone()}</p> }.into_any(),
                 Ok(original) => view! {
@@ -755,6 +780,7 @@ fn ModelDetail(
             </details>
             <nav class="tabs">
                 {tab_button(Tab::Statistics, "Statistics")}
+                {tab_button(Tab::Network, "Network")}
                 {tab_button(Tab::Antimony, "Antimony")}
                 {tab_button(Tab::Sbml, "SBML")}
             </nav>
